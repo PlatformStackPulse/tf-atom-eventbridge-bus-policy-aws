@@ -1,30 +1,25 @@
-# Terraform Module Template
+# tf-atom-eventbridge-bus-policy-aws
 
 <!-- Badges: Update REPO_OWNER/REPO_NAME after creating from template -->
-[![CI](https://github.com/PlatformStackPulse/terraform-atom-molecule-module-template/actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
-[![Release](https://github.com/PlatformStackPulse/terraform-atom-molecule-module-template/actions/workflows/auto-release.yml/badge.svg)](../../actions/workflows/auto-release.yml)
-[![CodeQL](https://github.com/PlatformStackPulse/terraform-atom-molecule-module-template/actions/workflows/codeql.yml/badge.svg)](../../actions/workflows/codeql.yml)
-[![Changelog](https://github.com/PlatformStackPulse/terraform-atom-molecule-module-template/actions/workflows/changelog.yml/badge.svg)](../../actions/workflows/changelog.yml)
-![Latest Release](https://img.shields.io/github/v/release/PlatformStackPulse/terraform-atom-molecule-module-template?label=latest%20release&sort=semver)
-![Terraform](https://img.shields.io/badge/terraform-%3E%3D1.6.0-blue?logo=terraform)
-![License](https://img.shields.io/github/license/PlatformStackPulse/terraform-atom-molecule-module-template)
+[![CI](https://github.com/PlatformStackPulse/tf-atom-eventbridge-bus-policy-aws/actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+[![Release](https://github.com/PlatformStackPulse/tf-atom-eventbridge-bus-policy-aws/actions/workflows/auto-release.yml/badge.svg)](../../actions/workflows/auto-release.yml)
+[![CodeQL](https://github.com/PlatformStackPulse/tf-atom-eventbridge-bus-policy-aws/actions/workflows/codeql.yml/badge.svg)](../../actions/workflows/codeql.yml)
+[![Changelog](https://github.com/PlatformStackPulse/tf-atom-eventbridge-bus-policy-aws/actions/workflows/changelog.yml/badge.svg)](../../actions/workflows/changelog.yml)
+![Latest Release](https://img.shields.io/github/v/release/PlatformStackPulse/tf-atom-eventbridge-bus-policy-aws?label=latest%20release&sort=semver)
+![Terraform](https://img.shields.io/badge/terraform-%3E%3D1.11.3-blue?logo=terraform)
+![License](https://img.shields.io/github/license/PlatformStackPulse/tf-atom-eventbridge-bus-policy-aws)
 
-A production-ready template for creating Terraform modules following the **one module per repository** best practice, with built-in CI/CD, security scanning, testing, documentation generation, and publishing to public registries.
+Terraform atom that attaches a resource-based policy to an Amazon EventBridge event bus. The policy governs which principals (AWS accounts, organizations, or roles) may `events:PutEvents` and manage rules on the target bus. Standard `null-label` context inputs (namespace, stage, name, tags, `enabled`, ...) are provided by the embedded `tf-label` module.
 
 ## Features
 
-- **One Module Per Repo** — Module lives at the root; no nested `modules/` directory
-- **Registry Publishing** — Auto-publish to Terraform Registry, Artifactory, or GitLab on release
-- **Native Terraform Testing** — `terraform test` with mock providers (no external tools)
-- **Security Scanning** — Trivy IaC scanning for HIGH/CRITICAL vulnerabilities
-- **Linting** — TFLint with AWS ruleset (preset "all")
-- **Auto Documentation** — terraform-docs generates README sections on every commit
-- **GitHub Actions CI/CD** — Workflows for the full module lifecycle
-- **Auto Release** — CI passes on main → auto-tag → GitHub Release created
-- **Pre-Commit Hooks** — Format, validate, lint, docs, and security on every commit
-- **Conventional Commits** — Enforced commit message format
-- **Semantic Versioning** — Automated version management and releases
-- **DevContainer** — VS Code remote development ready
+- **EventBridge bus policy** — Manages an `aws_cloudwatch_event_bus_policy` on the default or any custom event bus
+- **JSON policy pass-through** — Accepts any valid resource-based policy document (typically from `jsonencode(...)` or an `aws_iam_policy_document`)
+- **Conditional creation** — `enabled = false` provisions nothing (all resources are counted)
+- **tf-label context** — Consistent naming/tagging via the standard `null-label` interface
+- **Input validation** — Rejects empty bus names and non-JSON policy documents at plan time
+- **Native Terraform testing** — Real `terraform test` unit suite with a mock AWS provider
+- **CI/CD ready** — Format, validate, TFLint, `terraform test`, Trivy, and terraform-docs gates
 
 ## CI Pipeline
 
@@ -77,40 +72,39 @@ See [TEMPLATE_GUIDE.md](TEMPLATE_GUIDE.md) for detailed instructions.
 
 ## Usage
 
-### From GitHub
-
 ```hcl
-module "this" {
-  source = "github.com/PlatformStackPulse/terraform-aws-my-module?ref=v1.0.0"
+module "event_bus_policy" {
+  source = "git::https://github.com/PlatformStackPulse/tf-atom-eventbridge-bus-policy-aws.git?ref=v1.0.0"
 
-  name        = "my-resource"
-  environment = "dev"
-  namespace   = "myorg"
+  # tf-label context
+  namespace = "eg"
+  stage     = "prod"
+  name      = "orders"
+
+  # module-specific required inputs
+  event_bus_name = "orders-event-bus"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "AllowPartnerAccountToPutEvents"
+        Effect    = "Allow"
+        Principal = { AWS = "arn:aws:iam::123456789012:root" }
+        Action    = "events:PutEvents"
+        Resource  = "arn:aws:events:eu-west-1:123456789012:event-bus/orders-event-bus"
+      }
+    ]
+  })
 
   tags = {
-    Project = "example"
+    Project = "orders-platform"
     Owner   = "platform-engineering"
   }
 }
 ```
 
-### From Terraform Registry
-
-```hcl
-module "this" {
-  source  = "PlatformStackPulse/my-module/aws"
-  version = "~> 1.0"
-
-  name        = "my-resource"
-  environment = "dev"
-  namespace   = "myorg"
-
-  tags = {
-    Project = "example"
-    Owner   = "platform-engineering"
-  }
-}
-```
+To provision nothing (e.g. behind a feature flag), set `enabled = false`.
 
 ## Module Structure
 
@@ -312,6 +306,24 @@ No resources.
 |------|-------------|
 | <a name="output_enabled"></a> [enabled](#output\_enabled) | Whether the module is enabled. |
 <!-- END_TF_DOCS -->
+
+## Tests
+
+Native `terraform test` unit tests live in [`tests/unit/main_test.tftest.hcl`](tests/unit/main_test.tftest.hcl). They use a `mock_provider "aws"` (no real AWS calls, no credentials) and assert only on plan-known values — the `tf-label` id, input pass-throughs, resource counts, and the `enabled` flag.
+
+```bash
+terraform init -backend=false
+terraform test -test-directory=tests/unit          # or: make test-unit
+```
+
+Covered cases:
+
+| Run | Command | Asserts |
+|-----|---------|---------|
+| `creates_when_enabled` | `plan` | `enabled == true`, `id == "eg-test-thing"`, `event_bus_name` pass-through, exactly one policy resource planned |
+| `disabled_creates_nothing` | `plan` (`enabled = false`) | zero policy resources planned, `policy_id == null` |
+
+Integration tests against real AWS are stubbed in [`tests/integration/main_test.tftest.hcl`](tests/integration/main_test.tftest.hcl) and run with `terraform test -test-directory=tests/integration`.
 
 ## Learning Materials
 
