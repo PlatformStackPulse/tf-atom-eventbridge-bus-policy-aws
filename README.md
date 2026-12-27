@@ -76,7 +76,7 @@ See [TEMPLATE_GUIDE.md](TEMPLATE_GUIDE.md) for detailed instructions.
 
 ```hcl
 module "event_bus_policy" {
-  source = "git::https://github.com/PlatformStackPulse/tf-atom-eventbridge-bus-policy-aws.git?ref=v1.0.0"
+  source = "git::https://github.com/PlatformStackPulse/tf-atom-eventbridge-bus-policy-aws.git?ref=v1.0.1"
 
   # tf-label context
   namespace = "eg"
